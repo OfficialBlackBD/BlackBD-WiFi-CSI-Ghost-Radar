@@ -1,5 +1,9 @@
 # BlackBD WiFi CSI Ghost Radar
 
+<p align="center">
+  <img src="BlackBD.gif" alt="BlackBD Wi-Fi CSI 3D Observatory" width="800">
+</p>
+
 An ESP32-S3 Wi-Fi CSI (Channel State Information) experiment with a Python UDP receiver and a browser-based 3D visualization dashboard.
 
 **Project status:** Experimental / research prototype. This repository contains the source files supplied for the BlackBD project, with basic packaging and setup documentation.
@@ -13,6 +17,7 @@ BlackBD-WiFi-CSI-Ghost-Radar/
 ├── dashboard/
 │   ├── server.py
 │   └── index.html
+├── BlackBD.gif
 ├── README.md
 ├── requirements.txt
 └── .gitignore
