@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>π BlackBD | Wi-Fi CSI 3D Observatory</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Consolas', 'Courier New', monospace; }
+    body { background: #04070d; color: #cde6ff; overflow: hidden; user-select: none; }
+    #canvas-container { width: 100vw; height: 100vh; }
+
+    /* Top Header */
+    .hud-top {
+      position: fixed; top: 14px; left: 22px; right: 22px;
+      display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 10;
+    }
+    .brand { font-size: 20px; font-weight: bold; color: #e8f4ff; letter-spacing: 1px; }
+    .brand span { color: #00f0ff; }
+    .sub-brand { font-size: 10px; color: #5f7e9e; letter-spacing: 2px; margin-top: 2px; }
+
+    .top-pills { display: flex; gap: 8px; pointer-events: auto; align-items: center; }
+    .pill {
+      padding: 5px 12px; border-radius: 6px; font-size: 11px; font-weight: bold;
+      border: 1px solid #1e3d63; background: rgba(8, 15, 28, 0.85); color: #9bc4e8;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .pill-btn { cursor: pointer; border-color: #00b8ff77; color: #00e5ff; transition: 0.2s; }
+    .pill-btn:hover { background: #00b8ff22; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #ffaa00; box-shadow: 0 0 8px #ffaa00; }
+    .dot-live { background: #00ff88; box-shadow: 0 0 8px #00ff88; }
+
+    /* Glassmorphic Side Panels */
+    .panel {
+      position: fixed; top: 50%; transform: translateY(-50%); width: 235px; z-index: 10;
+      background: rgba(7, 13, 24, 0.78); border: 1px solid #193558;
+      border-radius: 10px; padding: 14px 16px; backdrop-filter: blur(8px);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+    }
+    .panel-left { left: 20px; }
+    .panel-right { right: 20px; }
+    .panel-hdr {
+      font-size: 10px; color: #678cb3; letter-spacing: 1.5px;
+      border-bottom: 1px solid #162e4d; padding-bottom: 6px; margin-bottom: 12px;
+    }
+
+    .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; }
+    .row-lbl { color: #6f92b8; font-size: 11px; }
+    .row-val { color: #ffffff; font-weight: bold; }
+
+    .conf-val { font-size: 20px; font-weight: bold; color: #e2f1ff; margin: 4px 0; }
+    .bar-track { width: 100%; height: 5px; background: #0e1c30; border-radius: 3px; overflow: hidden; margin-bottom: 12px; }
+    .bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #00c8ff, #00ff88); transition: width 0.15s; }
+
+    .act-dots { display: flex; gap: 4px; }
+    .act-dot { width: 7px; height: 7px; border-radius: 50%; background: #162c46; transition: 0.15s; }
+    .act-dot.on { background: #00ff88; box-shadow: 0 0 6px #00ff88; }
+
+    canvas { display: block; width: 100%; background: #040811; border: 1px solid #132944; border-radius: 4px; }
+
+    .pres-title { font-size: 10px; color: #678cb3; letter-spacing: 1.5px; margin: 10px 0 6px; text-align: center; }
+    .pres-btn {
+      text-align: center; padding: 9px; border-radius: 6px; font-size: 14px; font-weight: bold;
+      letter-spacing: 2px; border: 1px solid #1d6342; background: #072116; color: #00ff88; transition: 0.2s;
+    }
+    .pres-btn.active {
+      border-color: #d97706; background: #2e1805; color: #ffaa2b; box-shadow: 0 0 18px #ff880044;
+    }
+
+    /* Bottom Floating Pill (RuView Style) */
+    .hud-bottom-wrap {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 10; pointer-events: none;
+    }
+    .occ-tag {
+      font-size: 9px; font-weight: bold; letter-spacing: 1.5px; padding: 2px 10px;
+      border-radius: 10px; background: #2b1806; border: 1px solid #a85c0c; color: #ffaa33;
+    }
+    .hud-bottom {
+      background: rgba(7, 13, 24, 0.85); border: 1px solid #1b385c; border-radius: 20px;
+      padding: 6px 20px; font-size: 11px; color: #8cb2d9; display: flex; gap: 16px; align-items: center;
+      backdrop-filter: blur(6px);
+    }
+    .legend-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-top">
+    <div>
+      <div class="brand"><span>π</span> BlackBD</div>
+      <div class="sub-brand">WIFI CSI 3D SENSING OBSERVATORY</div>
+    </div>
+    <div class="top-pills">
+      <div class="pill"><div id="status-dot" class="dot"></div><span id="conn-text">WAITING ESP32...</span></div>
+      <div class="pill" style="border-color:#445522; color:#b8e650;">SISO 1x1 • AUTO UDP</div>
+      <button class="pill pill-btn" onclick="calibrate()">CALIBRATE ROOM</button>
+    </div>
+  </div>
+
+  <!-- Left HUD Panel -->
+  <div class="panel panel-left">
+    <div class="panel-hdr">SIGNAL &amp; MICRO-MOTION</div>
+    <div class="row"><span class="row-lbl">SUBCARRIERS</span><span class="row-val" style="color:#00e5ff;">32 ACTIVE</span></div>
+    <div class="row"><span class="row-lbl">RF BAND</span><span class="row-val">2.4 GHz</span></div>
+    <div style="font-size:10px; color:#678cb3; margin-top:6px;">SIGNAL CONFIDENCE</div>
+    <div id="val-conf" class="conf-val">0%</div>
+    <div class="bar-track"><div id="conf-bar" class="bar-fill"></div></div>
+    <div style="font-size:10px; color:#678cb3; margin-bottom:5px;">CSI SUBCARRIER SPECTRUM</div>
+    <canvas id="specCanvas" width="201" height="65"></canvas>
+  </div>
+
+  <!-- Right HUD Panel -->
+  <div class="panel panel-right">
+    <div class="panel-hdr">WIFI SIGNAL</div>
+    <div class="row"><span class="row-lbl">RSSI</span><span id="val-rssi" class="row-val">-- dBm</span></div>
+    <div class="row"><span class="row-lbl">Variance</span><span id="val-var" class="row-val">0.00</span></div>
+    <div class="row"><span class="row-lbl">Motion</span><span id="val-mot" class="row-val">0.000</span></div>
+    <div class="row">
+      <span class="row-lbl">Activity</span>
+      <div class="act-dots" id="act-dots">
+        <div class="act-dot"></div><div class="act-dot"></div><div class="act-dot"></div>
+        <div class="act-dot"></div><div class="act-dot"></div><div class="act-dot"></div>
+      </div>
+    </div>
+    <canvas id="waveCanvas" width="201" height="52" style="margin-top:8px;"></canvas>
+    <div class="pres-title">PRESENCE</div>
+    <div id="presence-box" class="pres-btn">IDLE</div>
+  </div>
+
+  <!-- Bottom Floating Pill -->
+  <div class="hud-bottom-wrap">
+    <div id="occ-tag" class="occ-tag">MONITORING</div>
+    <div class="hud-bottom">
+      <span><span class="legend-dot" style="background:#00ff88;"></span>CSI Presence Detection</span>
+      <span><span class="legend-dot" style="background:#00d4ff;"></span>RF Wave Field</span>
+      <span style="color:#527091;">Drag: Rotate • Scroll: Zoom</span>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    const container = document.getElementById("canvas-container");
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x04070d, 0.04);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 100);
+    let camAngle = 0.65, camPitch = 0.42, camDist = 14.5;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    // 1. Multi-layer RF Wireframe Domes (RuView Style)
+    const domeOuter = new THREE.Mesh(
+      new THREE.SphereGeometry(8.2, 26, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x154488, wireframe: true, transparent: true, opacity: 0.32 })
+    );
+    const domeInner = new THREE.Mesh(
+      new THREE.SphereGeometry(4.5, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x1e64c8, wireframe: true, transparent: true, opacity: 0.22 })
+    );
+    scene.add(domeOuter, domeInner);
+
+    // 2. Square Glowing Tile Texture for Dot-Matrix Floor
+    const tileCanvas = document.createElement("canvas");
+    tileCanvas.width = 32; tileCanvas.height = 32;
+    const tctx = tileCanvas.getContext("2d");
+    tctx.fillStyle = "#ffffff";
+    tctx.fillRect(3, 3, 26, 26);
+    const tileTex = new THREE.CanvasTexture(tileCanvas);
+
+    const gridN = 20;
+    const totalTiles = gridN * gridN;
+    const gridGeo = new THREE.BufferGeometry();
+    const positions = new Float32Array(totalTiles * 3);
+    const colors = new Float32Array(totalTiles * 3);
+
+    let idx = 0;
+    for (let x = 0; x < gridN; x++) {
+      for (let z = 0; z < gridN; z++) {
+        positions[idx * 3] = (x - gridN / 2 + 0.5) * 0.72;
+        positions[idx * 3 + 1] = 0;
+        positions[idx * 3 + 2] = (z - gridN / 2 + 0.5) * 0.72;
+        colors[idx * 3] = 0.05; colors[idx * 3 + 1] = 0.65; colors[idx * 3 + 2] = 0.35;
+        idx++;
+      }
+    }
+    gridGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    gridGeo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    const gridPoints = new THREE.Points(gridGeo, new THREE.PointsMaterial({
+      size: 0.36, map: tileTex, vertexColors: true, transparent: true, opacity: 0.85
+    }));
+    scene.add(gridPoints);
+
+    // 3. Wireframe Room Furniture (Desk + Monitor + Router Node)
+    function createDesk(x, z, rotY) {
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0x3b6691, wireframe: true, transparent: true, opacity: 0.55 });
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.8), mat);
+      top.position.y = 0.75;
+      const mon = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.45, 0.06), new THREE.MeshBasicMaterial({ color: 0x00b8ff, wireframe: true }));
+      mon.position.set(0, 1.05, -0.18);
+      g.add(top, mon);
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+      return g;
+    }
+    scene.add(createDesk(-2.4, -1.6, 0.35));
+    scene.add(createDesk(2.5, 1.4, -0.4));
+
+    // Glowing ESP32 / Router TX Node on Desk 1
+    const routerMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.1, 0.24),
+      new THREE.MeshBasicMaterial({ color: 0x00f0ff, wireframe: false })
+    );
+    routerMesh.position.set(-2.1, 0.84, -1.4);
+    scene.add(routerMesh);
+
+    // 4. Articulated Neon-Green 3D Skeleton + Energy Aura (RuView Style)
+    const skelGroup = new THREE.Group();
+    const boneMat = new THREE.MeshBasicMaterial({ color: 0x00ff66, transparent: true, opacity: 0.35 });
+    const jointMat = new THREE.MeshBasicMaterial({ color: 0x77ffaa, transparent: true, opacity: 0.45 });
+
+    function makeLimb(r, len) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), boneMat);
+      m.position.y = -len / 2;
+      const p = new THREE.Group();
+      p.add(m);
+      return p;
+    }
+    function makeJoint(r) {
+      return new THREE.Mesh(new THREE.SphereGeometry(r, 10, 10), jointMat);
+    }
+
+    const headMesh = makeJoint(0.22); headMesh.position.y = 2.45;
+    const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.85, 8), boneMat); spine.position.y = 1.75;
+    const shoulders = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.72, 8), boneMat);
+    shoulders.rotation.z = Math.PI / 2; shoulders.position.y = 2.12;
+    const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.44, 8), boneMat);
+    hips.rotation.z = Math.PI / 2; hips.position.y = 1.32;
+
+    const lArm = makeLimb(0.038, 0.72); lArm.position.set(-0.36, 2.12, 0); lArm.add(makeJoint(0.06));
+    const rArm = makeLimb(0.038, 0.72); rArm.position.set(0.36, 2.12, 0); rArm.add(makeJoint(0.06));
+    const lLeg = makeLimb(0.048, 1.05); lLeg.position.set(-0.2, 1.32, 0); lLeg.add(makeJoint(0.065));
+    const rLeg = makeLimb(0.048, 1.05); rLeg.position.set(0.2, 1.32, 0); rLeg.add(makeJoint(0.065));
+
+    // Glowing Hologram Energy Capsule
+    const auraMat = new THREE.MeshBasicMaterial({ color: 0x00ffaa, transparent: true, opacity: 0.12, wireframe: true });
+    const auraCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.5, 16, 4, true), auraMat);
+    auraCyl.position.y = 1.3;
+
+    const scanRingMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, side: THREE.DoubleSide, transparent: true, opacity: 0.5 });
+    const scanRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.85, 32), scanRingMat);
+    scanRing.rotation.x = -Math.PI / 2; scanRing.position.y = 0.05;
+
+    skelGroup.add(headMesh, spine, shoulders, hips, lArm, rArm, lLeg, rLeg, auraCyl, scanRing);
+    scene.add(skelGroup);
+
+    // Camera Mouse Controls
+    let dragging = false, lastX = 0, lastY = 0;
+    window.addEventListener("mousedown", e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+    window.addEventListener("mouseup", () => dragging = false);
+    window.addEventListener("mousemove", e => {
+      if (!dragging) return;
+      camAngle -= (e.clientX - lastX) * 0.006;
+      camPitch = Math.max(0.14, Math.min(1.3, camPitch + (e.clientY - lastY) * 0.006));
+      lastX = e.clientX; lastY = e.clientY;
+    });
+    window.addEventListener("wheel", e => {
+      camDist = Math.max(7, Math.min(24, camDist + e.deltaY * 0.01));
+    });
+
+    // Live Data Stream
+    let currentData = {
+      rssi: -50, variance: 0, motion: 0, confidence: 0, activity_level: 0,
+      presence: "IDLE", wave: 0, subcarriers: new Array(32).fill(0), connected: false
+    };
+    const waveHist = new Array(75).fill(0);
+
+    const evtSource = new EventSource("/events");
+    evtSource.onmessage = (e) => {
+      currentData = JSON.parse(e.data);
+      updateHUD(currentData);
+    };
+
+    function calibrate() {
+      fetch("/calibrate").then(r => r.json()).then(d => {
+        const tag = document.getElementById("occ-tag");
+        tag.textContent = "CALIBRATED (BASE: " + d.baseline + ")";
+        setTimeout(() => { tag.textContent = currentData.presence === "ACTIVE" ? "OCCUPANCY ACTIVE" : "MONITORING"; }, 2500);
+      });
+    }
+
+    function updateHUD(d) {
+      document.getElementById("status-dot").className = "dot" + (d.connected ? " dot-live" : "");
+      document.getElementById("conn-text").textContent = d.connected ? "LIVE: ESP32-S3" : "WAITING ESP32...";
+
+      document.getElementById("val-conf").textContent = d.confidence + "%";
+      document.getElementById("conf-bar").style.width = d.confidence + "%";
+
+      document.getElementById("val-rssi").textContent = d.rssi + " dBm";
+      document.getElementById("val-var").textContent = d.variance.toFixed(2);
+      document.getElementById("val-mot").textContent = d.motion.toFixed(3);
+
+      const dots = document.getElementById("act-dots").children;
+      for (let i = 0; i < 6; i++) {
+        dots[i].className = "act-dot" + (i < d.activity_level ? " on" : "");
+      }
+
+      const isAct = d.presence === "ACTIVE";
+      const pBox = document.getElementById("presence-box");
+      pBox.textContent = d.presence;
+      pBox.className = "pres-btn" + (isAct ? " active" : "");
+      document.getElementById("occ-tag").textContent = isAct ? "OCCUPANCY ACTIVE" : "MONITORING";
+
+      // Waveform Canvas
+      waveHist.push(d.wave); waveHist.shift();
+      const wc = document.getElementById("waveCanvas").getContext("2d");
+      wc.clearRect(0, 0, 201, 52);
+      wc.strokeStyle = isAct ? "#ffaa2b" : "#00d4ff";
+      wc.lineWidth = 2;
+      wc.beginPath();
+      waveHist.forEach((v, i) => {
+        const x = (i / 74) * 201;
+        const y = 26 - v * 12;
+        if (i === 0) wc.moveTo(x, y); else wc.lineTo(x, y);
+      });
+      wc.stroke();
+
+      // Subcarrier Bars
+      const sc = document.getElementById("specCanvas").getContext("2d");
+      sc.clearRect(0, 0, 201, 65);
+      d.subcarriers.forEach((amp, i) => {
+        const h = Math.min(60, amp * 1.5);
+        sc.fillStyle = isAct ? "#00ff88" : "#1d63b8";
+        sc.fillRect(i * 6.25, 65 - h, 4.2, h);
+      });
+    }
+
+    // 3D Animation Loop
+    let t = 0;
+    function animate() {
+      requestAnimationFrame(animate);
+      t += 0.045;
+
+      camera.position.x = Math.sin(camAngle) * Math.cos(camPitch) * camDist;
+      camera.position.y = Math.sin(camPitch) * camDist;
+      camera.position.z = Math.cos(camAngle) * Math.cos(camPitch) * camDist;
+      camera.lookAt(0, 1.3, 0);
+
+      const motion = currentData.motion || 0;
+      const isAct = currentData.presence === "ACTIVE";
+
+      // Floor Tile Wave & Color Map
+      const posArr = gridGeo.attributes.position.array;
+      const colArr = gridGeo.attributes.color.array;
+      let k = 0;
+      for (let x = 0; x < gridN; x++) {
+        for (let z = 0; z < gridN; z++) {
+          const px = posArr[k * 3];
+          const pz = posArr[k * 3 + 2];
+          const dist = Math.sqrt(px * px + pz * pz);
+          posArr[k * 3 + 1] = Math.sin(dist * 1.4 - t * 2.2) * (0.03 + motion * 0.45);
+
+          if (isAct && dist < 3.5 + motion * 3.5) {
+            colArr[k * 3] = 0.75; colArr[k * 3 + 1] = 0.85; colArr[k * 3 + 2] = 0.15;
+          } else {
+            colArr[k * 3] = 0.06; colArr[k * 3 + 1] = 0.55; colArr[k * 3 + 2] = 0.30;
+          }
+          k++;
+        }
+      }
+      gridGeo.attributes.position.needsUpdate = true;
+      gridGeo.attributes.color.needsUpdate = true;
+
+      // Skeleton Motion & Glow
+      boneMat.color.setHex(isAct ? 0x00ff66 : 0x1a4d66);
+      boneMat.opacity = isAct ? 0.92 : 0.25;
+      jointMat.opacity = isAct ? 1.0 : 0.3;
+      auraMat.opacity = isAct ? (0.18 + Math.sin(t * 4) * 0.08) : 0.04;
+
+      const swing = isAct ? Math.sin(t * (2.5 + motion * 4)) * (0.25 + motion * 0.45) : 0;
+      lArm.rotation.x = swing;
+      rArm.rotation.x = -swing;
+      lLeg.rotation.x = -swing * 0.7;
+      rLeg.rotation.x = swing * 0.7;
+      skelGroup.position.x = isAct ? Math.sin(t * 0.9) * (motion * 1.4) : 0;
+      skelGroup.position.z = isAct ? Math.cos(t * 0.7) * (motion * 0.8) : 0;
+
+      scanRing.scale.setScalar(1 + (isAct ? (t % 2) * 0.9 : 0.1));
+      scanRingMat.opacity = isAct ? (0.7 - (t % 2) * 0.3) : 0.2;
+
+      domeOuter.rotation.y += 0.0015 + motion * 0.008;
+      domeInner.rotation.y -= 0.002 + motion * 0.01;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
